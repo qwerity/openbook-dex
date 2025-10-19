@@ -1,4 +1,5 @@
 #![deny(unaligned_references)]
+use std::convert::TryInto;
 use std::mem::size_of;
 
 use bumpalo::Bump;
@@ -25,7 +26,7 @@ use serum_dex::state::{
 };
 
 fn random_pubkey(bump: &Bump) -> &Pubkey {
-    bump.alloc(Pubkey::new(transmute_to_bytes(&rand::random::<[u64; 4]>())))
+    bump.alloc(Pubkey::new_from_array(transmute_to_bytes(&rand::random::<[u64; 4]>()).try_into().unwrap()))
 }
 
 fn allocate_dex_owned_account(unpadded_size: usize, bump: &Bump) -> &mut [u8] {
@@ -35,7 +36,7 @@ fn allocate_dex_owned_account(unpadded_size: usize, bump: &Bump) -> &mut [u8] {
     &mut transmute_to_bytes_mut(u64_data)[3..padded_size + 3]
 }
 
-pub fn new_sol_account(lamports: u64, bump: &Bump) -> AccountInfo {
+pub fn new_sol_account(lamports: u64, bump: &Bump) -> AccountInfo<'_> {
     new_sol_account_with_pubkey(random_pubkey(bump), lamports, bump)
 }
 
@@ -89,7 +90,7 @@ pub fn new_dex_owned_account_with_lamports<'bump>(
     )
 }
 
-pub fn new_token_mint(bump: &Bump, rent: Rent) -> AccountInfo {
+pub fn new_token_mint(bump: &Bump, rent: Rent) -> AccountInfo<'_> {
     let data = bump.alloc_slice_fill_copy(Mint::LEN, 0u8);
     let mut mint = Mint::default();
     mint.is_initialized = true;
@@ -132,7 +133,7 @@ pub fn new_token_account<'bump, 'a, 'b>(
     )
 }
 
-pub fn new_spl_token_program(bump: &Bump) -> AccountInfo {
+pub fn new_spl_token_program(bump: &Bump) -> AccountInfo<'_> {
     AccountInfo::new(
         &spl_token::ID,
         false,
@@ -145,7 +146,7 @@ pub fn new_spl_token_program(bump: &Bump) -> AccountInfo {
     )
 }
 
-fn new_rent_sysvar_account(lamports: u64, rent: Rent, bump: &Bump) -> AccountInfo {
+fn new_rent_sysvar_account(lamports: u64, rent: Rent, bump: &Bump) -> AccountInfo<'_> {
     let data = bump.alloc_slice_fill_copy(size_of::<Rent>(), 0u8);
     let mut account_info = AccountInfo::new(
         &sysvar::rent::ID,
@@ -215,9 +216,9 @@ pub const COIN_LOT_SIZE: u64 = 100_000;
 pub const PC_LOT_SIZE: u64 = 100;
 pub const PC_DUST_THRESHOLD: u64 = 500;
 
-pub fn setup_market(bump: &Bump, is_permissioned: bool) -> MarketAccounts {
+pub fn setup_market(bump: &Bump, is_permissioned: bool) -> MarketAccounts<'_> {
     let rent = Rent::default();
-    let rent_sysvar = new_rent_sysvar_account(100000, rent, bump);
+    let rent_sysvar = new_rent_sysvar_account(100000, rent.clone(), bump);
 
     let program_id = random_pubkey(bump);
     let market = new_dex_owned_account(
@@ -228,21 +229,21 @@ pub fn setup_market(bump: &Bump, is_permissioned: bool) -> MarketAccounts {
         },
         program_id,
         bump,
-        rent,
+        rent.clone(),
     );
-    let bids = new_dex_owned_account(1 << 16, program_id, bump, rent);
-    let asks = new_dex_owned_account(1 << 16, program_id, bump, rent);
-    let req_q = new_dex_owned_account(640, program_id, bump, rent);
-    let event_q = new_dex_owned_account(65536, program_id, bump, rent);
+    let bids = new_dex_owned_account(1 << 16, program_id, bump, rent.clone());
+    let asks = new_dex_owned_account(1 << 16, program_id, bump, rent.clone());
+    let req_q = new_dex_owned_account(640, program_id, bump, rent.clone());
+    let event_q = new_dex_owned_account(65536, program_id, bump, rent.clone());
 
-    let coin_mint = new_token_mint(bump, rent);
-    let pc_mint = new_token_mint(bump, rent);
+    let coin_mint = new_token_mint(bump, rent.clone());
+    let pc_mint = new_token_mint(bump, rent.clone());
 
     let (vault_signer_nonce, vault_signer) = new_vault_signer_account(&market, program_id, bump);
 
-    let coin_vault = new_token_account(coin_mint.key, vault_signer.key, 0, bump, rent);
-    let pc_vault = new_token_account(pc_mint.key, vault_signer.key, 0, bump, rent);
-    let fee_receiver = new_token_account(pc_mint.key, random_pubkey(bump), 0, bump, rent);
+    let coin_vault = new_token_account(coin_mint.key, vault_signer.key, 0, bump, rent.clone());
+    let pc_vault = new_token_account(pc_mint.key, vault_signer.key, 0, bump, rent.clone());
+    let fee_receiver = new_token_account(pc_mint.key, random_pubkey(bump), 0, bump, rent.clone());
     let sweep_authority = new_sol_account_with_pubkey(bump.alloc(fee_sweeper::ID), 0, bump);
 
     let (open_orders_authority, prune_authority) = match is_permissioned {

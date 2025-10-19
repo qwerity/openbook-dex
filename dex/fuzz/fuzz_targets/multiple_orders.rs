@@ -137,7 +137,7 @@ impl<'bump> Owner<'bump> {
         }
     }
 
-    fn open_orders(&self) -> Option<RefMut<OpenOrders>> {
+    fn open_orders(&self) -> Option<RefMut<'_, OpenOrders>> {
         let (orders, _) = strip_header::<OpenOrders, u8>(&self.orders_account, false).ok()?;
         Some(orders)
     }
